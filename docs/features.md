@@ -25,7 +25,8 @@ This document records current product behavior. User-facing explanations will be
 - Recurring occurrences inherit the source’s reminder patterns. A custom reminder on the source is carried forward using its day offset and time of day.
 - Changing, disabling, or removing a source reminder updates, disables, or removes its inherited copies on occurrences. Editing or toggling an occurrence’s reminder detaches it so it can be managed independently.
 - Stopping a series leaves reminders on existing occurrences in place.
-- Notification delivery is approximate and requires Android notification permission.
+- On Android 12 and later, Settings offers optional **precise reminder timing** access. With access, Memoise schedules reminders with Android's exact alarm service; without it, Memoise uses WorkManager and delivery may be later than chosen. Android notification permission is required in either case.
+- Exact schedules are restored after device restart and recalculated after clock or time-zone changes. If exact-alarm access is removed, reminders fall back to WorkManager when Memoise next refreshes its schedules.
 
 ## Accessibility
 
@@ -56,6 +57,7 @@ This document records current product behavior. User-facing explanations will be
 ## Notification settings
 
 - Settings shows whether Android allows Memoise to send notifications and links to Android’s notification settings for this app.
+- On Android 12 and later, Settings shows whether Android allows precise reminder timing and can open the system’s **Alarms & reminders** access page. Without this access, reminders use approximate scheduling.
 - Set the starting time for newly created reminders. This does not create reminders automatically and does not change existing reminders.
 - Choose the default for **What this date means** on new entries: **Event**, **Due by**, or **Maybe on**. Event is the initial default; changing it does not affect existing entries.
 

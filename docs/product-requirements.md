@@ -496,6 +496,8 @@ These may be independent entries rather than multiple notifications on the main 
 
 Use WorkManager for suitable inexact/background scheduling and AlarmManager for user-requested exact reminders where permitted.
 
+On Android 12 and later, use user-granted `SCHEDULE_EXACT_ALARM` access for precise reminders. Check access before scheduling, keep WorkManager as the fallback, and restore schedules after reboot or time-zone changes.
+
 Handle:
 
 - Android notification permission.

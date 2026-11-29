@@ -49,3 +49,8 @@ Use **What this date means** as the only entry classification in product behavio
 ## D-011 — Convert description paragraphs as a whole
 
 Keep the current long-press action on a whole description paragraph and use the full paragraph as the new entry title. Partial text or sentence selection for conversion is out of scope.
+
+
+## D-012 — Precise reminders when Android allows them
+
+Use Android exact alarms only when the user grants system access; otherwise retain WorkManager delivery. Keep notification permission separate from exact-alarm access.

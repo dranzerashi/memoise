@@ -1,6 +1,7 @@
 package com.memoise.ledger.ui.ledger
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
@@ -126,6 +127,7 @@ import com.memoise.ledger.domain.model.LedgerChecklistItem
 import com.memoise.ledger.domain.model.LedgerDescriptionBlock
 import com.memoise.ledger.domain.model.LedgerNote
 import com.memoise.ledger.domain.model.LedgerReminder
+import com.memoise.ledger.notifications.ReminderRescheduleReceiver
 import com.memoise.ledger.domain.model.LedgerRecurrenceSeries
 import com.memoise.ledger.domain.model.RecurrenceFrequency
 import com.memoise.ledger.domain.model.LedgerRelationship
@@ -1169,11 +1171,21 @@ private fun SettingsScreen(
     var notificationsAllowed by remember(notificationManager) {
         mutableStateOf(notificationManager.areNotificationsEnabled())
     }
+    val alarmManager = remember(context) { context.getSystemService(AlarmManager::class.java) }
+    var preciseRemindersAllowed by remember(alarmManager) {
+        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms())
+    }
     val datePurposeOptions = remember { DatePurpose.entries.associateBy { it.displayName() } }
-    DisposableEffect(lifecycleOwner, notificationManager) {
+    DisposableEffect(lifecycleOwner, notificationManager, alarmManager, preciseRemindersAllowed) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationsAllowed = notificationManager.areNotificationsEnabled()
+                val accessNowAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    alarmManager.canScheduleExactAlarms()
+                if (preciseRemindersAllowed != accessNowAllowed) {
+                    preciseRemindersAllowed = accessNowAllowed
+                    ReminderRescheduleReceiver.enqueue(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1262,6 +1274,37 @@ private fun SettingsScreen(
             modifier = Modifier.padding(start = 26.dp),
         ) {
             Text("Manage notification settings")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Text(
+                if (preciseRemindersAllowed) {
+                    "Precise reminder timing is allowed. Memoise can notify you close to the time you chose."
+                } else {
+                    "Precise reminder timing is off. Reminders may arrive later than the time you chose."
+                },
+                modifier = Modifier.padding(horizontal = 26.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!preciseRemindersAllowed) {
+                TextButton(
+                    onClick = {
+                        val exactAlarmSettings = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        try {
+                            context.startActivity(exactAlarmSettings)
+                        } catch (_: ActivityNotFoundException) {
+                            val appSettings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            context.startActivity(appSettings)
+                        }
+                    },
+                    modifier = Modifier.padding(start = 26.dp),
+                ) {
+                    Text("Allow precise reminders")
+                }
+            }
         }
         Text(
             "Default time for new reminders",

@@ -64,6 +64,10 @@ class ReminderTimeChangeWorker(
                 if (triggerAt > now) scheduler.schedule(reminder.id, triggerAt)
                 else scheduler.cancel(reminder.id)
             }
+
+            reminderDao.enabledUpcoming(now).forEach { reminder ->
+                scheduler.schedule(reminder.id, reminder.triggerAt)
+            }
             return Result.success()
         } catch (error: Exception) {
             return Result.retry()
