@@ -281,6 +281,10 @@ Search, structured description blocks, notes, reminders/notifications, recurrenc
 
 - Switched the dated timeline to load entries in pages around today, with nearby pages loading as the user scrolls.
 
+## 2026-11-18 — Relative reminder time changes
+
+- Added background rescheduling of enabled date-relative reminders after device clock or time-zone offset changes. Recurring entries keep their series time zone.
+
 ## 2026-11-18 — Repeat setup during capture
 
 - Added optional repeat frequency and end-date setup to new-entry capture. The entry and repeat series are saved together before future entries are generated.

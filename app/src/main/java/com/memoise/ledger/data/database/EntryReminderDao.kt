@@ -25,6 +25,9 @@ interface EntryReminderDao {
     )
     suspend fun enabledUpcoming(now: Long): List<EntryReminderEntity>
 
+    @Query("SELECT * FROM entry_reminders WHERE enabled = 1 AND relativeOffsetDays IS NOT NULL")
+    suspend fun enabledDateRelativeForRescheduling(): List<EntryReminderEntity>
+
     @Query("SELECT * FROM entry_reminders WHERE entryId = :entryId")
     suspend fun allForEntry(entryId: String): List<EntryReminderEntity>
 

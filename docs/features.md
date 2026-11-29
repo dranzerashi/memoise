@@ -21,6 +21,7 @@ This document records current product behavior. User-facing explanations will be
 
 - A reminder can use a custom date/time or a relative pattern: one week before, three days before, one day before, or on the day, at a chosen time.
 - Relative reminders follow the entry’s scheduled date. A relative pattern can be saved on an active series even if its reminder time for the first occurrence has passed; it applies to future occurrences.
+- When the device clock or time-zone offset changes, Memoise recalculates and reschedules enabled relative reminders. Ordinary entries use the device’s current time zone; recurring entries keep the time zone saved with their series.
 - Recurring occurrences inherit the source’s reminder patterns. A custom reminder on the source is carried forward using its day offset and time of day.
 - Changing, disabling, or removing a source reminder updates, disables, or removes its inherited copies on occurrences. Editing or toggling an occurrence’s reminder detaches it so it can be managed independently.
 - Stopping a series leaves reminders on existing occurrences in place.
