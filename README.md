@@ -30,3 +30,4 @@ Open the project directory in Android Studio and run the `app` configuration, or
 - [Append-only progress log](docs/progress.md)
 - [Decisions log](docs/decisions.md)
 - [Almanac design reference PDF](docs/references/Memoise%20Personal%20Ledger.pdf)
+- [Technical presentation (self-contained HTML)](docs/memoise-technical-presentation.html)

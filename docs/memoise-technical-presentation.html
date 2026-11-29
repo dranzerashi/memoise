@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2eee3">
+  <title>Memoise — Engineering a personal ledger</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f2eee3;
+      --paper-hi: #fbf8f0;
+      --paper-shadow: #e5dfd1;
+      --ink: #242921;
+      --muted: #65685d;
+      --line: #d5d0c2;
+      --moss: #737b4a;
+      --moss-dark: #505938;
+      --rust: #b6664b;
+      --blue: #547b80;
+      --gold: #b49b57;
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #d8d2c4; }
+    body { font-family: var(--sans); color: var(--ink); }
+    button { font: inherit; }
+    #deck {
+      position: relative; width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw);
+      margin: auto; top: 50%; transform: translateY(-50%); overflow: hidden;
+      background: var(--paper); box-shadow: 0 26px 90px #34332830;
+    }
+    .slide {
+      display: none; position: absolute; inset: 0; overflow: hidden;
+      padding: 4.8% 5.3% 5.1%; background: var(--paper);
+      flex-direction: column; isolation: isolate;
+    }
+    .slide.active { display: flex; animation: enter .34s ease-out both; }
+    @keyframes enter { from { opacity: .35; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+    .slide::before {
+      content: ""; position: absolute; inset: 0; z-index: -2; opacity: .24; pointer-events: none;
+      background-image: radial-gradient(#827c6840 .55px, transparent .65px); background-size: 5px 5px;
+    }
+    .slide::after {
+      content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+      background: linear-gradient(135deg, #fff8 0, transparent 32%, transparent 83%, #c9bda22a 100%);
+    }
+    .topline, .bottomline { display:flex; align-items:center; justify-content:space-between; gap:20px; flex:0 0 auto; }
+    .topline { min-height: 26px; margin-bottom: 2.6%; }
+    .brand { display:flex; align-items:center; gap:9px; color:var(--moss-dark); font-size:11px; font-weight:750; letter-spacing:.17em; text-transform:uppercase; }
+    .brand-mark { width:19px; height:19px; border:1px solid var(--moss); border-radius:50%; display:grid; place-items:center; font-family:var(--serif); font-size:13px; letter-spacing:0; }
+    .chapter { color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+    .eyebrow { margin:0 0 9px; color:var(--rust); font-size:10px; font-weight:800; letter-spacing:.19em; text-transform:uppercase; }
+    h1,h2,h3,p { margin-top:0; }
+    h1,h2 { font-family:var(--serif); font-weight:500; letter-spacing:-.035em; }
+    h1 { margin-bottom:16px; font-size:clamp(42px,5.2vw,76px); line-height:.98; max-width:850px; }
+    h2 { margin-bottom:9px; font-size:clamp(31px,3.4vw,48px); line-height:1.02; }
+    h3 { margin-bottom:8px; font-size:clamp(15px,1.5vw,20px); line-height:1.15; }
+    .lede { max-width:870px; margin:0; color:var(--muted); font-size:clamp(14px,1.4vw,19px); line-height:1.5; }
+    .slide-head { margin-bottom:2.3%; flex:0 0 auto; }
+    .body { min-height:0; flex:1 1 auto; }
+    .bottomline { min-height:22px; margin-top:1.8%; color:var(--muted); font-size:9px; letter-spacing:.015em; }
+    .source { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:86%; }
+    .number { color:var(--moss-dark); font-weight:800; font-variant-numeric:tabular-nums; }
+    .tag { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); border-radius:99px; padding:6px 10px; color:var(--muted); background:#fbf8f06e; font-size:10px; font-weight:700; }
+    .tag .dot { width:7px; height:7px; border-radius:99px; background:var(--moss); }
+    .tag.rust .dot { background:var(--rust); }
+    .tag.blue .dot { background:var(--blue); }
+    .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; height:100%; }
+    .grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; height:100%; }
+    .grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+    .card { border:1px solid var(--line); border-radius:14px; background:var(--paper-hi); padding:17px 18px; box-shadow:0 3px 10px #51492d0b; }
+    .card p { margin:0; color:var(--muted); font-size:clamp(11px,1.05vw,14px); line-height:1.45; }
+    .card .micro { margin-top:12px; color:var(--moss-dark); font:italic 12px var(--serif); }
+    .card.rust-top { border-top:3px solid var(--rust); }
+    .card.moss-top { border-top:3px solid var(--moss); }
+    .card.blue-top { border-top:3px solid var(--blue); }
+    .card.gold-top { border-top:3px solid var(--gold); }
+    .icon { width:32px; height:32px; display:grid; place-items:center; margin-bottom:12px; border-radius:9px; background:#e8e8d8; color:var(--moss-dark); font-size:16px; }
+    .callout { border-left:3px solid var(--rust); padding:11px 15px; background:#b6664b0d; color:var(--ink); font-size:13px; line-height:1.45; }
+    .mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.92em; }
+    .muted { color:var(--muted); }
+    .small { font-size:11px !important; line-height:1.45 !important; }
+    .tiny { font-size:9px !important; }
+    .serif { font-family:var(--serif); }
+    .center { text-align:center; }
+    .no-margin { margin:0; }
+
+    /* Cover */
+    .cover { background:var(--paper-hi); }
+    .cover .topline { margin-bottom:auto; }
+    .cover-main { display:grid; grid-template-columns:1.12fr .88fr; align-items:center; gap:3%; flex:1; }
+    .cover h1 { max-width:680px; font-size:clamp(56px,7vw,98px); }
+    .cover .lede { max-width:580px; }
+    .cover-stamp { display:inline-flex; margin-top:23px; align-items:center; gap:9px; color:var(--moss-dark); font-size:11px; font-weight:700; letter-spacing:.06em; }
+    .cover-art { width:100%; height:100%; max-height:430px; }
+    .cover .bottomline { border-top:1px solid var(--line); padding-top:12px; margin-top:20px; }
+    .cover-meta { display:flex; gap:19px; align-items:center; flex-wrap:wrap; }
+
+    /* Timeline / diagrams */
+    .timeline { position:relative; display:flex; align-items:stretch; justify-content:space-between; gap:10px; margin:22px 0; }
+    .timeline::before { content:""; height:1px; background:var(--line); position:absolute; left:6%; right:6%; top:20px; }
+    .time-node { z-index:1; flex:1; text-align:center; }
+    .time-dot { margin:10px auto 12px; width:20px; height:20px; border:5px solid var(--paper); border-radius:50%; background:var(--moss); box-shadow:0 0 0 1px var(--moss); }
+    .time-node:nth-child(2n) .time-dot { background:var(--rust); box-shadow:0 0 0 1px var(--rust); }
+    .time-node strong { display:block; font:15px var(--serif); }
+    .time-node span { display:block; margin-top:4px; color:var(--muted); font-size:10px; }
+    .flow { display:flex; align-items:stretch; gap:8px; height:100%; }
+    .flow-step { position:relative; flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; padding:15px; border:1px solid var(--line); border-radius:13px; background:var(--paper-hi); }
+    .flow-step:not(:last-child)::after { content:"›"; position:absolute; right:-12px; top:50%; z-index:2; transform:translateY(-50%); width:18px; height:24px; display:grid; place-items:center; border-radius:50%; background:var(--paper); color:var(--rust); font-size:22px; }
+    .step-no { color:var(--rust); font-size:9px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+    .flow-step b { margin:6px 0 4px; font:18px var(--serif); }
+    .flow-step span:last-child { color:var(--muted); font-size:11px; line-height:1.4; }
+
+    /* Architecture */
+    .architecture { display:grid; grid-template-columns:1fr 1.1fr 1fr; grid-template-rows:1fr 1fr; gap:12px; align-items:stretch; height:100%; }
+    .arch-ui { grid-column:1; grid-row:1 / 3; }
+    .arch-core { grid-column:2; grid-row:1 / 3; display:flex; flex-direction:column; justify-content:center; gap:10px; }
+    .arch-data { grid-column:3; grid-row:1; }
+    .arch-system { grid-column:3; grid-row:2; }
+    .arch-box { border:1px solid var(--line); border-radius:13px; padding:14px 15px; background:var(--paper-hi); position:relative; }
+    .arch-box h3 { margin:4px 0 6px; }
+    .arch-box p { margin:0; color:var(--muted); font-size:11px; line-height:1.4; }
+    .arch-label { color:var(--rust); font-size:9px; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
+    .arch-row { display:grid; grid-template-columns:38px 1fr; gap:10px; align-items:center; }
+    .arch-icon { width:36px; height:36px; display:grid; place-items:center; border-radius:10px; background:#e8e8d8; color:var(--moss-dark); font-weight:800; }
+    .arch-core .arch-box { border-left:4px solid var(--moss); }
+    .arch-core .arch-box:nth-child(2) { border-left-color:var(--rust); }
+    .arch-core .arch-box:nth-child(3) { border-left-color:var(--blue); }
+    .arrow-down { height:12px; display:grid; place-items:center; color:var(--rust); font-size:16px; line-height:1; }
+    .arch-side-link { position:absolute; left:50%; width:18%; border-top:1px dashed var(--moss); top:50%; z-index:-1; }
+
+    /* Data model */
+    .schema { display:grid; grid-template-columns:1.08fr .92fr; gap:16px; height:100%; }
+    .schema-main { display:flex; flex-direction:column; gap:9px; }
+    .table-card { border:1px solid var(--line); border-radius:11px; padding:11px 13px; background:var(--paper-hi); }
+    .table-card.primary { border:2px solid var(--moss); background:#f8f7eb; }
+    .table-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; }
+    .table-head b { font-family:ui-monospace,monospace; font-size:12px; }
+    .table-head em { color:var(--rust); font-size:9px; font-style:normal; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .fields { color:var(--muted); font:10px/1.45 ui-monospace,monospace; }
+    .fields strong { color:var(--ink); font-weight:700; }
+    .schema-side { display:flex; flex-direction:column; gap:9px; }
+    .edge-visual { display:flex; align-items:center; justify-content:center; gap:10px; padding:10px; border-radius:9px; background:#e9e9dc; font-size:10px; }
+    .edge-node { padding:8px 10px; border:1px solid #c4c7b0; border-radius:8px; background:#fbf8f0; font-weight:700; }
+    .edge-link { color:var(--rust); font-size:19px; }
+    .index-line { display:flex; gap:7px; flex-wrap:wrap; }
+    .index-line code { border:1px solid var(--line); border-radius:6px; padding:4px 6px; color:var(--moss-dark); background:#fbf8f0; font-size:9px; }
+
+    /* Repeat visuals */
+    .repeat-track { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; align-items:stretch; margin:19px 0; }
+    .repeat-card { min-height:108px; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--paper-hi); position:relative; }
+    .repeat-card.highlight { border-color:var(--moss); box-shadow:inset 0 3px 0 var(--moss); }
+    .repeat-card .date { margin-bottom:12px; color:var(--rust); font-size:9px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+    .repeat-card b { display:block; font:15px var(--serif); }
+    .repeat-card small { display:block; margin-top:5px; color:var(--muted); font-size:9px; }
+    .repeat-card:not(:last-child)::after { content:"→"; position:absolute; right:-14px; top:43%; z-index:2; color:var(--rust); font-size:18px; }
+    .repeat-footer { display:grid; grid-template-columns:1.1fr .9fr; gap:12px; }
+    .rule-chip { display:inline-block; margin:3px 4px 0 0; border-radius:99px; padding:5px 9px; background:#e8e8d8; color:var(--moss-dark); font-size:10px; font-weight:700; }
+
+    /* Search/perf */
+    .search-shell { height:100%; display:grid; grid-template-columns:.84fr 1.16fr; gap:15px; }
+    .search-panel { display:flex; flex-direction:column; gap:9px; padding:15px; border:1px solid var(--line); border-radius:13px; background:var(--paper-hi); }
+    .search-box { border:1px solid #bcb9aa; border-radius:8px; padding:11px; background:#fffdf8; color:var(--muted); font-size:12px; }
+    .filter-row { display:flex; flex-wrap:wrap; gap:6px; }
+    .filter { border:1px solid var(--line); border-radius:99px; padding:5px 8px; color:var(--muted); font-size:9px; }
+    .result { border-top:1px solid var(--line); padding-top:9px; display:flex; justify-content:space-between; gap:12px; font-size:11px; }
+    mark { background:#e8d9a7; color:inherit; }
+    .perf-stack { display:grid; grid-template-rows:1fr 1fr 1fr; gap:9px; }
+    .perf-bar { display:flex; align-items:center; gap:12px; border:1px solid var(--line); border-radius:11px; padding:11px; background:var(--paper-hi); }
+    .perf-bar strong { min-width:73px; color:var(--moss-dark); font:20px var(--serif); }
+    .perf-bar span { color:var(--muted); font-size:11px; line-height:1.35; }
+
+    /* Backup */
+    .backup-lane { display:grid; grid-template-columns:1fr 1fr; gap:15px; height:100%; }
+    .lane { display:flex; flex-direction:column; gap:9px; padding:15px; border:1px solid var(--line); border-radius:14px; background:var(--paper-hi); }
+    .lane-title { display:flex; align-items:center; gap:10px; }
+    .lane-title .icon { margin:0; }
+    .lane h3 { margin:0; }
+    .lane .lane-step { display:grid; grid-template-columns:23px 1fr; align-items:start; gap:9px; color:var(--muted); font-size:11px; line-height:1.4; }
+    .lane-step i { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; background:#e8e8d8; color:var(--moss-dark); font-size:9px; font-style:normal; font-weight:800; }
+    .lane .bottom-note { margin-top:auto; padding-top:10px; border-top:1px solid var(--line); color:var(--moss-dark); font:italic 12px var(--serif); }
+
+    /* Workflow and validation */
+    .workflow { display:grid; grid-template-columns:1fr 1fr; gap:14px; height:100%; }
+    .workflow-map { display:flex; flex-direction:column; justify-content:center; gap:8px; }
+    .work-step { display:grid; grid-template-columns:36px 1fr; gap:11px; align-items:center; padding:11px 13px; border:1px solid var(--line); border-radius:11px; background:var(--paper-hi); }
+    .work-step .n { width:29px; height:29px; border-radius:50%; display:grid; place-items:center; background:var(--moss-dark); color:#fff; font:15px var(--serif); }
+    .work-step strong { display:block; font-size:12px; }
+    .work-step span { display:block; margin-top:3px; color:var(--muted); font-size:10px; line-height:1.35; }
+    .code-layout { display:flex; flex-direction:column; gap:8px; }
+    .code-tree { border-radius:12px; padding:15px; color:#eceddb; background:#293029; font:11px/1.6 ui-monospace,monospace; white-space:pre-wrap; }
+    .code-tree .dir { color:#c5ce92; }
+    .code-tree .hint { color:#dfa48d; }
+
+    /* Evidence maturity */
+    .maturity { display:grid; grid-template-columns:1fr 1fr; gap:14px; height:100%; }
+    .maturity-panel { padding:17px; border-radius:14px; border:1px solid var(--line); background:var(--paper-hi); }
+    .maturity-panel h3 { display:flex; align-items:center; gap:9px; }
+    .maturity-panel ul { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+    .maturity-panel li { position:relative; padding-left:19px; color:var(--muted); font-size:11px; line-height:1.4; }
+    .maturity-panel li::before { content:"✓"; position:absolute; left:0; color:var(--moss); font-weight:900; }
+    .maturity-panel.gaps li::before { content:"·"; font-size:20px; line-height:10px; color:var(--rust); }
+    .maturity-note { margin-top:11px; padding:10px 12px; border-radius:9px; background:#b6664b0d; color:var(--muted); font-size:10px; line-height:1.4; }
+
+    /* Case studies */
+    .case-card { height:100%; display:flex; flex-direction:column; }
+    .case-num { color:var(--rust); font:30px var(--serif); }
+    .case-flow { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:7px; margin:13px 0; padding:11px 9px; border-radius:9px; background:#eeebdf; color:var(--muted); font-size:9px; text-align:center; }
+    .case-flow b { color:var(--moss-dark); font-size:10px; }
+    .case-flow .arr { color:var(--rust); font-size:18px; }
+    .case-card p { flex:1; }
+    .case-card .micro { margin-top:12px; }
+
+    /* Timeline story */
+    .history-line { position:relative; display:grid; grid-template-columns:repeat(6,1fr); gap:9px; margin:32px 0 22px; }
+    .history-line::before { content:""; position:absolute; top:13px; left:2%; right:2%; height:1px; background:var(--line); }
+    .milestone { position:relative; padding-top:31px; }
+    .milestone::before { content:""; position:absolute; top:6px; left:2px; width:14px; height:14px; border-radius:50%; background:var(--moss); border:3px solid var(--paper); box-shadow:0 0 0 1px var(--moss); }
+    .milestone:nth-child(2n)::before { background:var(--rust); box-shadow:0 0 0 1px var(--rust); }
+    .milestone time { display:block; margin-bottom:7px; color:var(--rust); font-size:9px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .milestone strong { display:block; font:15px/1.12 var(--serif); }
+    .milestone span { display:block; margin-top:6px; color:var(--muted); font-size:10px; line-height:1.4; }
+    .duration-band { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 17px; border-radius:12px; color:#f9f6eb; background:var(--moss-dark); }
+    .duration-band strong { font:22px var(--serif); }
+    .duration-band span { color:#e2e2cc; font-size:11px; }
+
+    /* Close */
+    .close-layout { display:grid; grid-template-columns:1.1fr .9fr; gap:20px; height:100%; align-items:center; }
+    .close-layout h2 { font-size:clamp(38px,4.6vw,64px); }
+    .principles { display:grid; gap:9px; }
+    .principle { display:grid; grid-template-columns:30px 1fr; gap:10px; align-items:center; padding:11px 13px; border-bottom:1px solid var(--line); }
+    .principle i { color:var(--rust); font:20px var(--serif); font-style:normal; }
+    .principle strong { display:block; font-size:12px; }
+    .principle span { display:block; margin-top:3px; color:var(--muted); font-size:10px; }
+
+    #controls { position:absolute; z-index:20; inset:auto 0 0; height:38px; display:flex; align-items:center; justify-content:space-between; padding:0 20px; background:#f2eee3ed; backdrop-filter:blur(8px); border-top:1px solid #d5d0c277; }
+    #progress { position:absolute; left:0; top:-2px; height:2px; width:0; background:var(--rust); transition:width .25s ease; }
+    .controls-left,.controls-right { display:flex; gap:7px; align-items:center; }
+    .ctrl { border:1px solid var(--line); border-radius:7px; padding:5px 9px; color:var(--ink); background:#fbf8f0; cursor:pointer; font-size:10px; font-weight:700; }
+    .ctrl:hover { border-color:var(--moss); background:#f4f2e6; }
+    .ctrl:disabled { opacity:.38; cursor:default; }
+    #counter { color:var(--muted); font:11px ui-monospace,monospace; min-width:56px; text-align:center; }
+    #key-hint { color:#818174; font-size:9px; }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+    @media print {
+      @page { size:13.333in 7.5in; margin:0; }
+      html,body { overflow:visible; width:auto; height:auto; background:#fff; }
+      #deck { position:static; transform:none; width:13.333in; height:auto; box-shadow:none; overflow:visible; }
+      .slide { display:flex !important; position:relative; width:13.333in; height:7.5in; page-break-after:always; animation:none !important; padding:.36in .48in .48in; }
+      #controls { display:none; }
+    }
+    @media (max-width:900px) {
+      .slide { padding:4% 4% 7%; }
+      .card { padding:12px; }
+      .card p { font-size:11px; }
+      .arch-box { padding:10px; }
+      .arch-box p { font-size:9px; }
+      #controls { height:34px; }
+    }
+  </style>
+</head>
+<body>
+<main id="deck" aria-label="Memoise technical presentation">
+
+  <section class="slide cover active" data-title="Memoise">
+    <div class="topline">
+      <div class="brand"><span class="brand-mark">M</span> Memoise · Engineering briefing</div>
+      <span class="chapter">Android · Local-first systems</span>
+    </div>
+    <div class="cover-main">
+      <div>
+        <p class="eyebrow">A technical tour · 2026</p>
+        <h1>A personal ledger built for memory.</h1>
+        <p class="lede">How a chronological idea becomes a native Android system for capturing, connecting, finding, and following through on the moments that matter.</p>
+        <div class="cover-stamp"><span class="tag"><i class="dot"></i> Kotlin · Compose · Room</span><span class="tag blue"><i class="dot"></i> Offline by design</span></div>
+      </div>
+      <svg class="cover-art" viewBox="0 0 560 430" role="img" aria-label="A paper timeline connecting memories across time">
+        <defs><pattern id="grain" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".45" fill="#737b4a" opacity=".22"/></pattern></defs>
+        <rect x="38" y="27" width="476" height="374" rx="28" fill="#e7e1d3" transform="rotate(-3 276 214)"/>
+        <rect x="47" y="27" width="466" height="374" rx="24" fill="#fbf8f0" stroke="#d5d0c2"/>
+        <rect x="47" y="27" width="466" height="374" rx="24" fill="url(#grain)"/>
+        <text x="80" y="76" font-family="Georgia" font-size="13" fill="#737b4a" letter-spacing="3">A CHRONOLOGY OF LIFE</text>
+        <path d="M113 113 C170 140 188 162 231 180 S309 215 338 241 S388 282 429 314" fill="none" stroke="#8a9161" stroke-width="2"/>
+        <path d="M231 180 C207 213 176 230 145 256" fill="none" stroke="#b6664b" stroke-width="1.5" stroke-dasharray="4 5"/>
+        <path d="M338 241 C367 221 411 213 450 209" fill="none" stroke="#547b80" stroke-width="1.5" stroke-dasharray="4 5"/>
+        <g font-family="Georgia" fill="#242921"><circle cx="113" cy="113" r="8" fill="#737b4a"/><text x="85" y="99" font-size="14">A thought</text><text x="84" y="139" font-family="system-ui" font-size="9" fill="#65685d">capture first</text>
+          <circle cx="231" cy="180" r="8" fill="#b6664b"/><text x="202" y="159" font-size="14">A plan</text><text x="202" y="202" font-family="system-ui" font-size="9" fill="#65685d">preparation</text>
+          <circle cx="338" cy="241" r="8" fill="#737b4a"/><text x="309" y="222" font-size="14">A day</text><text x="309" y="264" font-family="system-ui" font-size="9" fill="#65685d">an event</text>
+          <circle cx="429" cy="314" r="8" fill="#547b80"/><text x="400" y="294" font-size="14">A memory</text><text x="400" y="337" font-family="system-ui" font-size="9" fill="#65685d">history stays</text>
+          <circle cx="145" cy="256" r="5" fill="#b6664b"/><text x="83" y="286" font-size="12">follow-up</text>
+          <circle cx="450" cy="209" r="5" fill="#547b80"/><text x="399" y="190" font-size="12">related entry</text></g>
+        <path d="M81 366h388" stroke="#d5d0c2"/><text x="82" y="385" font-family="system-ui" font-size="9" fill="#65685d" letter-spacing="1.5">LOCAL RECORDS · USEFUL CONNECTIONS · TIME</text>
+      </svg>
+    </div>
+    <div class="bottomline"><span class="cover-meta"><span>Conference technical presentation</span><span>Project span: 7–29 Nov 2026</span></span><span>Self-contained HTML · works offline</span></div>
+  </section>
+
+  <section class="slide" data-title="Product premise">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">01 · Product premise</span></div>
+    <header class="slide-head"><p class="eyebrow">Start with the mental model</p><h2>One timeline. Details when you need them.</h2><p class="lede">Memoise is a personal chronological memory system: a continuous record of plans, obligations, events, and follow-through.</p></header>
+    <div class="body">
+      <div class="grid-3" style="height:44%">
+        <article class="card moss-top"><div class="icon">↟</div><h3>Capture without filing</h3><p>A title is enough to begin. Date, description, checklist, reminder, and links can be added as context emerges.</p><div class="micro">Reduce the effort at the moment of capture.</div></article>
+        <article class="card rust-top"><div class="icon">◎</div><h3>Chronology is the home</h3><p>Dated records share one ordered timeline. Unscheduled and overdue entries have focused views without turning the product into a calendar grid.</p><div class="micro">The timeline is the organizing structure.</div></article>
+        <article class="card blue-top"><div class="icon">⌁</div><h3>Relationships emerge naturally</h3><p>A preparation or follow-up is created from the entry it belongs to. The user navigates links; they never configure a graph.</p><div class="micro">A simple surface over a useful model.</div></article>
+      </div>
+      <div class="timeline">
+        <div class="time-node"><div class="time-dot"></div><strong>Remember</strong><span>capture a thought</span></div>
+        <div class="time-node"><div class="time-dot"></div><strong>Prepare</strong><span>add next steps</span></div>
+        <div class="time-node"><div class="time-dot"></div><strong>Do</strong><span>track what changed</span></div>
+        <div class="time-node"><div class="time-dot"></div><strong>Look back</strong><span>keep the history</span></div>
+      </div>
+      <div class="callout">Product constraint: stay offline and keep one personal ledger. No account, backend, cloud database, separate project system, or graph configuration.</div>
+    </div>
+    <div class="bottomline"><span class="source">Source: docs/product-requirements.md · docs/ui-ux-specification.md</span><span class="number">02 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Feature map">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">02 · The feature map</span></div>
+    <header class="slide-head"><p class="eyebrow">One record, progressively enriched</p><h2>From a quick note to a useful memory.</h2><p class="lede">Each capability adds a kind of context to the same entry model rather than creating a second system.</p></header>
+    <div class="body">
+      <div class="flow" style="height:49%">
+        <div class="flow-step"><span class="step-no">01 · Record</span><b>Entry</b><span>Title, optional date and scheduled time; status and date meaning.</span></div>
+        <div class="flow-step"><span class="step-no">02 · Enrich</span><b>Context</b><span>Description paragraphs, checklist steps, timestamped notes.</span></div>
+        <div class="flow-step"><span class="step-no">03 · Connect</span><b>Links</b><span>Preparation, follow-up, related entry, or repeat source.</span></div>
+        <div class="flow-step"><span class="step-no">04 · Remember</span><b>Reminder</b><span>Custom time or a date-relative pattern, with repeat inheritance.</span></div>
+        <div class="flow-step"><span class="step-no">05 · Reflect</span><b>History</b><span>Activities, search, timeline, and portable backups.</span></div>
+      </div>
+      <div class="grid-4" style="height:32%;margin-top:16px">
+        <div class="card"><h3>Capture</h3><p>Optional description, reminder, checklist, and recurrence can be saved together with the entry.</p></div>
+        <div class="card"><h3>Find</h3><p>Local full-text search spans titles and saved entry content with useful filters.</p></div>
+        <div class="card"><h3>Continue</h3><p>Widget and launcher shortcut open the same quick-capture flow.</p></div>
+        <div class="card"><h3>Keep ownership</h3><p>JSON export and complete SQLite snapshot/restore remain on-device.</p></div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: docs/features.md · EntryRepository.kt</span><span class="number">03 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Architecture">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">03 · Application architecture</span></div>
+    <header class="slide-head"><p class="eyebrow">A native, local-first stack</p><h2>Clear ownership from screen to storage.</h2><p class="lede">Compose renders state; the ViewModel coordinates user intent; a repository holds application behavior; Room owns durable records.</p></header>
+    <div class="body architecture">
+      <div class="arch-box arch-ui">
+        <span class="arch-label">Presentation</span>
+        <div class="arch-row" style="margin-top:13px"><div class="arch-icon">UI</div><div><h3>Jetpack Compose</h3><p>Navigation, timeline, capture, details, search, settings.</p></div></div>
+        <div style="height:14px;border-left:1px dashed var(--line);margin-left:18px"></div>
+        <div class="arch-row"><div class="arch-icon">VM</div><div><h3>EntryViewModel</h3><p>StateFlow for preferences and screen state; coroutines for operations.</p></div></div>
+        <div class="callout small" style="margin-top:16px">Screen state is reactive. Entry edits flow back through the same repository contract.</div>
+      </div>
+      <div class="arch-core">
+        <div class="arch-box"><span class="arch-label">Domain boundary</span><h3>EntryRepository</h3><p>Feature-facing operations: entry, relationship, recurrence, search, reminders, export, and restore.</p></div>
+        <div class="arrow-down">↓</div>
+        <div class="arch-box"><span class="arch-label">Data implementation</span><h3>RoomEntryRepository</h3><p>Coordinates DAOs, transactions, recurrence generation, relationship invariants, and reminder scheduling.</p></div>
+        <div class="arrow-down">↓</div>
+        <div class="arch-box"><span class="arch-label">Durable local state</span><h3>Room → SQLite</h3><p>Versioned relational schema, explicit migrations, indices, FTS4, foreign keys.</p></div>
+      </div>
+      <div class="arch-box arch-data"><span class="arch-label">Preferences & dependency graph</span><div class="arch-row" style="margin-top:12px"><div class="arch-icon">H</div><div><h3>Hilt</h3><p>Singleton database, DAO, repository bindings.</p></div></div><div class="arch-row" style="margin-top:12px"><div class="arch-icon">P</div><div><h3>DataStore</h3><p>Theme and reminder defaults.</p></div></div></div>
+      <div class="arch-box arch-system"><span class="arch-label">Android integrations</span><h3>WorkManager · AlarmManager · Notifications · Glance</h3><p>Background reminders, system delivery, and launcher capture surfaces. Current exact-alarm change is awaiting device verification.</p></div>
+    </div>
+    <div class="bottomline"><span class="source">Source: MemoiseApp.kt · EntryViewModel.kt · EntryRepository.kt · DatabaseModule.kt</span><span class="number">04 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Data model">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">04 · Data model</span></div>
+    <header class="slide-head"><p class="eyebrow">SQLite is the product boundary</p><h2>Entries are records; relationships are rows.</h2><p class="lede">A small relational core supports rich entry details without requiring an external graph engine.</p></header>
+    <div class="body schema">
+      <div class="schema-main">
+        <div class="table-card primary"><div class="table-head"><b>ledger_entries</b><em>Anchor record</em></div><div class="fields"><strong>id</strong> · title · status · scheduledDate/time · datePurpose<br>createdAt · completedAt · recurrenceSeriesId · sourceContentId</div></div>
+        <div class="grid-2" style="gap:9px">
+          <div class="table-card"><div class="table-head"><b>entry_relationships</b><em>Directed edge</em></div><div class="fields">sourceEntryId → targetEntryId<br>relationshipType · createdAt</div></div>
+          <div class="table-card"><div class="table-head"><b>recurrence_series</b><em>Rule</em></div><div class="fields">ruleJson · startsOn · endsOn<br>timeZoneId · active</div></div>
+        </div>
+        <div class="grid-3" style="gap:9px">
+          <div class="table-card"><div class="table-head"><b>description_blocks</b></div><div class="fields">ordered paragraphs</div></div>
+          <div class="table-card"><div class="table-head"><b>checklist_items</b></div><div class="fields">ordered & actionable</div></div>
+          <div class="table-card"><div class="table-head"><b>notes / reminders</b></div><div class="fields">separate records</div></div>
+        </div>
+        <div class="table-card"><div class="table-head"><b>recurrence_exceptions · entry_activities · ledger_search_fts</b></div><div class="fields">Skipped/moved dates · audit-like user history · indexed local search text</div></div>
+      </div>
+      <div class="schema-side">
+        <div class="card moss-top"><h3>The edge table keeps one graph model</h3><p>Preparations, follow-ups, related entries, and recurrence source navigation all use <span class="mono">entry_relationships</span>. A link is created from a natural action, never from a graph editor.</p><div class="edge-visual" style="margin-top:13px"><span class="edge-node">Trip</span><span class="edge-link">→</span><span class="edge-node">Book tickets</span><span class="tag tiny">PREPARATION</span></div></div>
+        <div class="card"><h3>Integrity and lookup paths</h3><p>Foreign keys cascade dependent details. Directed relation creation checks cycles. Duplicate edge tuples are blocked by a unique index.</p><div class="index-line" style="margin-top:11px"><code>scheduledDate</code><code>status</code><code>recurrenceSeriesId</code><code>entryId + triggerAt</code></div></div>
+        <div class="callout"><strong>Schema version 12</strong> · Room exports schema snapshots and applies explicit, non-destructive migrations instead of dropping user data.</div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: MemoiseDatabase.kt · EntryEntity.kt · EntryRelationshipEntity.kt · Room schema 12</span><span class="number">05 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Relationship graph">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">05 · Relationships without graph UX</span></div>
+    <header class="slide-head"><p class="eyebrow">Model complexity stays below the surface</p><h2>Users make links by doing useful work.</h2><p class="lede">Every link has a direction and an intent, while navigation works from either side of the relationship.</p></header>
+    <div class="body grid-2">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:center">
+        <svg viewBox="0 0 600 310" role="img" aria-label="Example directed graph of a journey entry linked to preparations, a follow-up, and a related note" style="width:100%;height:auto;max-height:315px">
+          <defs><marker id="arrowM" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#b6664b"/></marker></defs>
+          <path d="M260 148 C190 100 154 75 95 55" fill="none" stroke="#b6664b" stroke-width="2" marker-end="url(#arrowM)"/>
+          <path d="M270 165 C203 205 160 228 97 250" fill="none" stroke="#b6664b" stroke-width="2" marker-end="url(#arrowM)"/>
+          <path d="M335 147 C395 107 436 81 504 64" fill="none" stroke="#547b80" stroke-width="2" marker-end="url(#arrowM)"/>
+          <path d="M332 168 C397 207 440 231 502 250" fill="none" stroke="#737b4a" stroke-width="2" marker-end="url(#arrowM)"/>
+          <rect x="225" y="122" width="140" height="66" rx="15" fill="#e8e8d8" stroke="#737b4a" stroke-width="2"/><text x="295" y="151" text-anchor="middle" font-family="Georgia" font-size="17" fill="#242921">Journey</text><text x="295" y="170" text-anchor="middle" font-family="system-ui" font-size="9" fill="#65685d">entry</text>
+          <g font-family="system-ui" text-anchor="middle" fill="#242921"><rect x="22" y="24" width="146" height="54" rx="11" fill="#fbf8f0" stroke="#d5d0c2"/><text x="95" y="47" font-size="12">Book tickets</text><text x="95" y="63" font-size="8" fill="#65685d">PREPARATION</text>
+          <rect x="22" y="224" width="146" height="54" rx="11" fill="#fbf8f0" stroke="#d5d0c2"/><text x="95" y="247" font-size="12">Share photos</text><text x="95" y="263" font-size="8" fill="#65685d">FOLLOW_UP</text>
+          <rect x="432" y="36" width="146" height="54" rx="11" fill="#fbf8f0" stroke="#d5d0c2"/><text x="505" y="59" font-size="12">Travel checklist</text><text x="505" y="75" font-size="8" fill="#65685d">RELATED</text>
+          <rect x="432" y="224" width="146" height="54" rx="11" fill="#fbf8f0" stroke="#d5d0c2"/><text x="505" y="247" font-size="12">Annual trip</text><text x="505" y="263" font-size="8" fill="#65685d">RECURRENCE SOURCE</text></g>
+        </svg>
+        <div class="index-line" style="justify-content:center"><code>entry_relationships(source, target, type)</code></div>
+      </div>
+      <div style="display:grid;grid-template-rows:repeat(3,1fr);gap:10px">
+        <article class="card moss-top"><h3>Atomic creation</h3><p>Related entry and its edge are written in one Room transaction. The user never sees an orphaned link if one write fails.</p></article>
+        <article class="card rust-top"><h3>Guard directed loops</h3><p>Preparation and follow-up links are checked for cycles before saving. The graph stays navigable and preserves meaning.</p></article>
+        <article class="card blue-top"><h3>Consistent cleanup</h3><p>Foreign-key cascades remove dependent edges with an entry. Search, relationship lists, and source navigation all read the same records.</p></article>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: EntryRepository.kt · EntryRelationshipDao.kt · EntryRelationshipEntity.kt</span><span class="number">06 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Recurrence">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">06 · Recurrence as records + rules</span></div>
+    <header class="slide-head"><p class="eyebrow">Predictable repeats, explicit exceptions</p><h2>A repeat is a rule that creates ordinary entries.</h2><p class="lede">The series controls future generation; each occurrence is still editable and navigable as an independent entry.</p></header>
+    <div class="body">
+      <div class="repeat-track">
+        <div class="repeat-card highlight"><div class="date">Template</div><b>Annual review</b><small>rule + date + source</small></div>
+        <div class="repeat-card"><div class="date">Occurrence 1</div><b>Review</b><small>independent entry</small></div>
+        <div class="repeat-card"><div class="date">Occurrence 2</div><b>Review</b><small>linked to source</small></div>
+        <div class="repeat-card"><div class="date">Occurrence 3</div><b>Review</b><small>next in window</small></div>
+        <div class="repeat-card"><div class="date">Beyond window</div><b>Generated later</b><small>rolling 12 months</small></div>
+      </div>
+      <div class="repeat-footer">
+        <div class="card moss-top"><h3>Generation lifecycle</h3><p>Frequency + optional end date are confirmed before first-time generation. Daily, weekly, monthly, and yearly rules fill a rolling 12-month window. Stopping a series stops future generation and preserves saved entries.</p><div style="margin-top:9px"><span class="rule-chip">Daily</span><span class="rule-chip">Weekly</span><span class="rule-chip">Monthly</span><span class="rule-chip">Yearly</span></div></div>
+        <div class="card rust-top"><h3>Exceptions and reminder inheritance</h3><p>Skipped and moved dates are saved as exceptions, so generation will not recreate them. Source reminder patterns create inherited copies. Editing a reminder on one occurrence detaches that copy for independent control.</p><div class="micro">The source link uses the existing relationship graph.</div></div>
+      </div>
+      <div class="callout" style="margin-top:11px">Removing the first entry offers a deliberate choice: keep the remaining repeats and promote the oldest remaining entry, or remove the whole repeat set and its saved details.</div>
+    </div>
+    <div class="bottomline"><span class="source">Source: RecurrenceSeriesEntity.kt · RecurrenceExceptionEntity.kt · docs/features.md</span><span class="number">07 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Reminder delivery">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">07 · Reminder delivery</span></div>
+    <header class="slide-head"><p class="eyebrow">A platform-aware delivery pipeline</p><h2>Precise when allowed. Resilient when not.</h2><p class="lede">Reminder intent is stored in SQLite; the scheduler adapts to Android’s special-access rules while preserving an approximate fallback.</p></header>
+    <div class="body">
+      <div class="flow" style="height:58%">
+        <div class="flow-step"><span class="step-no">1 · User intent</span><b>Reminder record</b><span>Custom timestamp or date offset + time of day.</span></div>
+        <div class="flow-step"><span class="step-no">2 · Capability check</span><b>Exact access?</b><span>Android 12+ <span class="mono">canScheduleExactAlarms()</span>.</span></div>
+        <div class="flow-step" style="border-color:var(--moss)"><span class="step-no">3a · Permitted</span><b>AlarmManager</b><span>RTC_WAKEUP · setExactAndAllowWhileIdle → receiver.</span></div>
+        <div class="flow-step" style="border-color:var(--blue)"><span class="step-no">3b · Otherwise</span><b>WorkManager</b><span>Delayed work as the approximate fallback.</span></div>
+        <div class="flow-step"><span class="step-no">4 · Delivery</span><b>Notification</b><span>Open the matching entry; record “Reminder sent”.</span></div>
+      </div>
+      <div class="grid-3" style="height:31%;margin-top:13px">
+        <article class="card"><h3>Time changes</h3><p>Clock and time-zone broadcasts enqueue recalculation. Repeat series use their saved zone; ordinary entries use the device zone.</p></article>
+        <article class="card"><h3>Reboot / access grant</h3><p>Schedules are restored after boot and when Android grants exact-alarm access. On app refresh, revoked access routes upcoming reminders to fallback work.</p></article>
+        <article class="card rust-top"><h3>Permission is explicit</h3><p>Notification permission controls whether a notification can appear. Exact-alarm access is a separate optional Android setting.</p></article>
+      </div>
+      <div class="callout" style="margin-top:10px"><strong>Verification status:</strong> this precise-alarm implementation has compiled, but the current build is awaiting Pixel device verification. Earlier reminder and repeat behavior was verified on Pixel 7a.</div>
+    </div>
+    <div class="bottomline"><span class="source">Source: ReminderScheduler.kt · ReminderAlarmReceiver.kt · ReminderTimeChangeWorker.kt · AndroidManifest.xml</span><span class="number">08 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Search and performance">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">08 · Search & responsive loading</span></div>
+    <header class="slide-head"><p class="eyebrow">Local retrieval, bounded work</p><h2>Search is useful without leaving the device.</h2><p class="lede">SQLite FTS4 indexes the record’s useful text; the timeline loads around today instead of demanding the whole date history at once.</p></header>
+    <div class="body search-shell">
+      <div class="search-panel">
+        <div class="search-box">⌕ &nbsp; passport renewal</div>
+        <div class="filter-row"><span class="filter">Status</span><span class="filter">Date meaning</span><span class="filter">Date range</span><span class="filter">Has links</span></div>
+        <div class="result"><span><b>Renew passport</b><br><span class="muted">Title match · upcoming</span></span><span class="tag tiny"><i class="dot"></i> Due by</span></div>
+        <div class="result"><span><b>Travel preparation</b><br><span class="muted">…bring <mark>passport</mark> photos…</span></span><span class="tag tiny blue"><i class="dot"></i> Linked</span></div>
+        <div class="small muted">Searchable content: title · description · notes · checklist · linked titles</div>
+        <div class="small muted">Five recent searches stay local; results include matching excerpts.</div>
+      </div>
+      <div class="perf-stack">
+        <div class="perf-bar"><strong>50 rows</strong><span>Timeline page and initial load size are bounded; first page is positioned around today.</span></div>
+        <div class="perf-bar"><strong>15 rows</strong><span>Paging prefetch distance pulls the next portion before the user reaches the edge.</span></div>
+        <div class="perf-bar"><strong>200 max</strong><span>Search result query is capped. FTS index is maintained in SQLite; no remote search call.</span></div>
+        <div class="card moss-top"><h3>Why this matters</h3><p>Large ledgers don’t require a single eager timeline list. Indexed date/status fields and FTS reduce repeated full-text scanning; Paging keeps viewport data incremental.</p></div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: EntrySearchFtsEntity.kt · EntrySearchDao.kt · EntryRepository.kt · EntryDao.kt</span><span class="number">09 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Backup and restore">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">09 · Ownership & recovery</span></div>
+    <header class="slide-head"><p class="eyebrow">Portable and inspectable data</p><h2>Backup is a first-class path, not a server feature.</h2><p class="lede">Users choose where to save and restore through Android’s document picker. Memoise keeps the ledger local and offers two formats for different needs.</p></header>
+    <div class="body backup-lane">
+      <div class="lane">
+        <div class="lane-title"><div class="icon">{ }</div><h3>Portable JSON</h3><span class="tag tiny"><i class="dot"></i> Versioned</span></div>
+        <div class="lane-step"><i>1</i><span>Export a consistent snapshot of entries, details, relationships, reminders, rules, and exceptions.</span></div>
+        <div class="lane-step"><i>2</i><span>Include app/database and backup-format versions plus a SHA-256 digest.</span></div>
+        <div class="lane-step"><i>3</i><span>Before replacement: validate digest, schema, duplicate IDs, and every cross-record reference.</span></div>
+        <div class="lane-step"><i>4</i><span>Show an import preview; replace records in one Room transaction, then reschedule reminders.</span></div>
+        <div class="bottom-note">Readable, portable, and guarded against incomplete or malformed files.</div>
+      </div>
+      <div class="lane">
+        <div class="lane-title"><div class="icon">▤</div><h3>Complete SQLite snapshot</h3><span class="tag tiny blue"><i class="dot"></i> Full fidelity</span></div>
+        <div class="lane-step"><i>1</i><span>Use SQLite <span class="mono">VACUUM INTO</span> to produce a consistent snapshot that includes committed WAL state.</span></div>
+        <div class="lane-step"><i>2</i><span>Before restore: check database/schema compatibility and foreign-key integrity on the import copy.</span></div>
+        <div class="lane-step"><i>3</i><span>Preview entry/link counts and require confirmation before transactional replacement.</span></div>
+        <div class="lane-step"><i>4</i><span>Rebuild search through SQLite triggers and restore future reminder schedules.</span></div>
+        <div class="bottom-note">No backend, login, or cloud sync; the user controls the destination.</div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: EntryRepository.kt · LedgerBackupDao.kt · Android document picker</span><span class="number">10 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="UX and accessibility">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">10 · Experience as an engineering constraint</span></div>
+    <header class="slide-head"><p class="eyebrow">Almanac visual reference · plain-language behavior</p><h2>Keep the interface calm; make the model dependable.</h2><p class="lede">A paper-and-ink visual language supports a deliberate ledger, while names and actions stay close to the user’s intent.</p></header>
+    <div class="body grid-2">
+      <div style="display:grid;grid-template-rows:1.1fr .9fr;gap:11px">
+        <div class="card" style="background:#f9f6eb">
+          <div class="eyebrow">Almanac-inspired design</div>
+          <div style="display:flex;align-items:center;gap:13px;margin:11px 0"><span style="width:35px;height:35px;border-radius:50%;background:var(--moss);display:grid;place-items:center;color:white">M</span><span class="serif" style="font-size:26px">A day worth remembering</span></div>
+          <div style="height:1px;background:var(--line);margin:13px 0"></div>
+          <div style="display:flex;gap:12px;align-items:center"><span class="time-dot" style="margin:0;width:13px;height:13px"></span><span style="font-size:11px"><b>Book the appointment</b><br><span class="muted">Tomorrow · Preparation</span></span></div>
+          <div style="display:flex;gap:12px;align-items:center;margin-top:13px"><span class="time-dot" style="margin:0;width:13px;height:13px;background:var(--rust)"></span><span style="font-size:11px"><b>Bring the documents</b><br><span class="muted">Two checklist steps · 3 days before</span></span></div>
+        </div>
+        <div class="card rust-top"><h3>Product vocabulary matches the date’s intent</h3><p><b>Event · Due by · Maybe on</b> is one shared date-meaning field across capture, details, settings, and search. The legacy database type is retained only for compatibility, never as a second user-facing classification.</p></div>
+      </div>
+      <div style="display:grid;grid-template-rows:repeat(4,1fr);gap:9px">
+        <div class="card moss-top"><h3>Touch and assistive use</h3><p>Custom clickable rows target at least 48 dp; controls have spoken labels; status is not communicated by color alone.</p></div>
+        <div class="card"><h3>TalkBack actions</h3><p>Existing description and checklist actions are exposed as accessibility actions; direct long-press/context-menu paths remain available.</p></div>
+        <div class="card"><h3>Scale and contrast</h3><p>Text scales with the system. Dense filters and date/status controls reflow on narrow screens and large type. High-contrast palette follows Android’s setting; regular almanac palette remains the default.</p></div>
+        <div class="card blue-top"><h3>Progressive capture</h3><p>One title is enough. Add detail only as it becomes useful; an added field receives focus so typing continues in the right place.</p></div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: docs/ui-ux-specification.md · docs/features.md · MemoiseApp.kt · Theme.kt</span><span class="number">11 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Build and working agreements">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">11 · Build & working agreements</span></div>
+    <header class="slide-head"><p class="eyebrow">One feature at a time, tied to evidence</p><h2>Architecture choices and development rules.</h2><p class="lede">The product specification governs functionality and architecture; the UI/UX specification governs visual design and interaction. The almanac PDF is a reference, not a mandate.</p></header>
+    <div class="body workflow">
+      <div class="workflow-map">
+        <div class="work-step"><div class="n">1</div><div><strong>Identify one requirement</strong><span>Explain intent in plain language; pause for the user to confirm before implementation.</span></div></div>
+        <div class="work-step"><div class="n">2</div><div><strong>Fit the existing model</strong><span>Reuse the entry graph, state flow, and current patterns; introduce a new abstraction only when the domain needs it.</span></div></div>
+        <div class="work-step"><div class="n">3</div><div><strong>Build and package</strong><span>Compile a debug APK; review the change and share the build for real-device verification.</span></div></div>
+        <div class="work-step"><div class="n">4</div><div><strong>Verify, then checkpoint</strong><span>Pixel/OnePlus feedback informs fixes; after user verification, commit and push before resuming.</span></div></div>
+      </div>
+      <div class="code-layout">
+        <div class="code-tree"><span class="dir">app/src/main/java/com/memoise/ledger/</span>
+├── MainActivity.kt
+├── <span class="dir">data/database/</span>   Room entities, DAOs, migrations
+├── <span class="dir">data/repository/</span> behavior + transactions
+├── <span class="dir">domain/model/</span>     ledger types
+├── <span class="dir">notifications/</span>    OS scheduling + delivery
+├── <span class="dir">ui/ledger/</span>        Compose screens + ViewModel
+└── <span class="dir">widget/</span>           quick capture surface
+
+<span class="hint">Language</span>       Kotlin · official style configured
+<span class="hint">UI</span>             Compose · Material 3
+<span class="hint">DI</span>             Hilt
+<span class="hint">Storage</span>        Room / SQLite · DataStore
+<span class="hint">Concurrency</span>   Coroutines · WorkManager
+<span class="hint">Android</span>        compile/target 37 · min 26 · Java 17</div>
+        <div class="callout small"><strong>Version pins:</strong> AGP 9.5.1 · Gradle 9.6 · Kotlin Compose plugin 2.4.10 · Compose BOM 2026.09.00 · Room 2.8.5 · WorkManager 2.11.0.</div>
+        <div class="small muted">No server-owned behavior: user data and application logic stay in the Android process and local database.</div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: build.gradle.kts · gradle.properties · docs/product-requirements.md · docs/ui-ux-specification.md</span><span class="number">12 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Quality and verification">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">12 · Quality & verification</span></div>
+    <header class="slide-head"><p class="eyebrow">What is evidenced—and what is not</p><h2>Production-oriented safeguards; not a production certification.</h2><p class="lede">Quality is supported by explicit invariants, repeatable builds, non-destructive data handling, and user-led device checks. The evidence also has limits.</p></header>
+    <div class="body maturity">
+      <div class="maturity-panel">
+        <h3><span class="tag"><i class="dot"></i> Implemented evidence</span></h3>
+        <ul>
+          <li>Debug APK built with Gradle wrapper; current build completed successfully.</li>
+          <li>Room schema snapshots and explicit migrations through database v12.</li>
+          <li>Transactions for multi-record create/restore; validation for graph cycles and imported references.</li>
+          <li>Device verification recorded across Pixel 7a and OnePlus for key reminders, repeats, restore, and recurrence exceptions.</li>
+          <li>Accessibility semantics, minimum touch areas, large-text reflow, and contrast preference behavior are in the app.</li>
+          <li>History records user-visible changes; exact-alarm patch is clearly pending current-build verification.</li>
+        </ul>
+        <div class="maturity-note">Build-time evidence: <span class="mono">./gradlew assembleDebug</span> · 42 Gradle actions · BUILD SUCCESSFUL (Nov 29, 2026).</div>
+      </div>
+      <div class="maturity-panel gaps">
+        <h3><span class="tag rust"><i class="dot"></i> Release gaps to close</span></h3>
+        <ul>
+          <li>No checked-in <span class="mono">app/src/test</span> or <span class="mono">app/src/androidTest</span> suite was found in this project snapshot.</li>
+          <li>No CI workflow or automated device matrix is configured; this was a deliberate project instruction.</li>
+          <li>Device checks are manual and scenario-based; they do not cover every Android OEM, API level, or failure mode.</li>
+          <li>Current deliverable is a debug APK, not a signed production release.</li>
+          <li>Latest exact-alarm implementation still needs the presenter’s Pixel verification.</li>
+          <li>Performance is architected for incremental reads but no benchmark or large-dataset measurement is checked in.</li>
+        </ul>
+        <div class="maturity-note"><strong>Engineering honesty:</strong> this is a capable, locally durable product build with production-minded decisions. Do not describe it as release-certified until automated tests, release signing, and broader qualification exist.</div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Evidence: docs/progress.md · app/src · Gradle build · repository configuration</span><span class="number">13 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Error stories">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">13 · Error analysis in practice</span></div>
+    <header class="slide-head"><p class="eyebrow">Make the failure observable, then fix the layer that owns it</p><h2>Three bugs became better system boundaries.</h2><p class="lede">A practical debugging loop: reproduce on the affected device, inspect the failing boundary, preserve the user’s data, and verify the changed path.</p></header>
+    <div class="body grid-3">
+      <article class="card case-card rust-top"><div class="case-num">01</div><h3>Background reminder opened an old schema</h3><div class="case-flow"><span>Worker opens Room</span><span class="arr">→</span><b>Missing migration</b></div><p>Foreground app and background worker must agree on the same database version. The worker’s Room builder was wired to the shared migration list; startup also reschedules future reminders.</p><div class="micro">Verified: Pixel 7a worker completed and wrote “Reminder sent”.</div></article>
+      <article class="card case-card moss-top"><div class="case-num">02</div><h3>A valid backup looked damaged on OnePlus</h3><div class="case-flow"><span>Pixel file opens</span><span class="arr">→</span><b>SQLite copy check</b></div><p>Cross-device restore exposed a SQLite-version difference. Integrity validation runs against the private writable import copy; OnePlus SQLite 3.44.5 returned <span class="mono">ok</span>. The selected original remains untouched.</p><div class="micro">Lesson: validate the copy your app will actually replace from.</div></article>
+      <article class="card case-card blue-top"><div class="case-num">03</div><h3>Repeat setup generated too early</h3><div class="case-flow"><span>Choose frequency</span><span class="arr">→</span><b>Confirm end date first</b></div><p>Creating daily entries before end-date selection left unwanted rows behind. First-time setup now collects the rule and optional end date before generation; existing end changes apply explicitly.</p><div class="micro">Lesson: defer side effects until setup intent is complete.</div></article>
+    </div>
+    <div class="bottomline"><span class="source">Source: docs/progress.md · f5ba1a6 · 0d90786 · Repeat setup checkpoint</span><span class="number">14 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Project timeline">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">14 · How it was built</span></div>
+    <header class="slide-head"><p class="eyebrow">Incremental delivery from Nov 7 to Nov 29, 2026</p><h2>Build a thin foundation, then deepen the ledger.</h2><p class="lede">The project grew through focused feature slices and pauses for real-device verification rather than one large implementation pass.</p></header>
+    <div class="body">
+      <div class="history-line">
+        <div class="milestone"><time>Nov 7</time><strong>Foundation</strong><span>Compose screens, Room ledger, timeline, relationships.</span></div>
+        <div class="milestone"><time>Nov 7</time><strong>Memory detail</strong><span>Description, checklist, notes, reminders.</span></div>
+        <div class="milestone"><time>Nov 7–8</time><strong>Time systems</strong><span>Recurrence, inherited reminders, exceptions, source links.</span></div>
+        <div class="milestone"><time>Nov 7–9</time><strong>Trust & findability</strong><span>Search, export/restore, backup, widget, accessibility, Help.</span></div>
+        <div class="milestone"><time>Nov 17–18</time><strong>Capture & scale</strong><span>Capture enrichment, scheduled times, paging, process-safe draft.</span></div>
+        <div class="milestone"><time>Nov 29</time><strong>Reminder precision</strong><span>AlarmManager access path and fallback; current build under device review.</span></div>
+      </div>
+      <div class="duration-band"><strong>22 calendar days</strong><span>From first repository commit (Nov 7) to this build (Nov 29). This is elapsed project span, not tracked engineering hours.</span><span class="tag rust"><i class="dot"></i> 37 commits on main</span></div>
+      <div class="grid-3" style="margin-top:14px">
+        <div class="card"><h3>Feature slices</h3><p>Each new capability reused the existing entry, data, or graph model where it fit.</p></div>
+        <div class="card"><h3>Pause for field evidence</h3><p>Builds were shared to the Pixel; failures or UX feedback shaped the next slice.</p></div>
+        <div class="card"><h3>Checkpoint on verification</h3><p>Verified changes were committed and pushed, keeping progress auditable and recoverable.</p></div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Source: Git history on main · docs/progress.md · dates are repository timestamps</span><span class="number">15 / 16</span></div>
+  </section>
+
+  <section class="slide" data-title="Takeaways">
+    <div class="topline"><div class="brand"><span class="brand-mark">M</span> Memoise</div><span class="chapter">15 · Takeaways</span></div>
+    <div class="body close-layout">
+      <div><p class="eyebrow">A small app with meaningful systems</p><h2>Make the simple path obvious. Make the data dependable.</h2><p class="lede">Memoise keeps capture lightweight while using a durable local model to support relationships, repeats, search, recovery, and time-based behavior.</p><div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap"><span class="tag"><i class="dot"></i> Local-first</span><span class="tag rust"><i class="dot"></i> Graph by action</span><span class="tag blue"><i class="dot"></i> Time-aware</span></div></div>
+      <div class="principles">
+        <div class="principle"><i>01</i><div><strong>One core model</strong><span>Entries + typed edges; familiar flows over a relational graph.</span></div></div>
+        <div class="principle"><i>02</i><div><strong>Data first</strong><span>Migrations, constraints, validation, and user-controlled backups.</span></div></div>
+        <div class="principle"><i>03</i><div><strong>Platform-aware behavior</strong><span>Time and permissions shape delivery; fallbacks stay explicit.</span></div></div>
+        <div class="principle"><i>04</i><div><strong>Ship with evidence</strong><span>Build, install, verify, document, then checkpoint.</span></div></div>
+        <div class="principle"><i>05</i><div><strong>State the limits</strong><span>Manual QA is useful; it does not replace automated suites and release qualification.</span></div></div>
+      </div>
+    </div>
+    <div class="bottomline"><span class="source">Memoise Personal Ledger · Android engineering presentation</span><span class="number">16 / 16</span></div>
+  </section>
+
+  <nav id="controls" aria-label="Presentation controls">
+    <div id="progress"></div>
+    <div class="controls-left"><button class="ctrl" id="prev" aria-label="Previous slide">← Prev</button><button class="ctrl" id="next" aria-label="Next slide">Next →</button><span id="counter">01 / 16</span></div>
+    <span id="key-hint">← → navigate · F fullscreen · P print</span>
+    <div class="controls-right"><button class="ctrl" id="print" aria-label="Print slides">Print</button><button class="ctrl" id="full" aria-label="Toggle fullscreen">Fullscreen</button></div>
+  </nav>
+</main>
+<script>
+  (() => {
+    const slides = [...document.querySelectorAll('.slide')];
+    const prev = document.getElementById('prev');
+    const next = document.getElementById('next');
+    const counter = document.getElementById('counter');
+    const progress = document.getElementById('progress');
+    let current = 0;
+    const show = (index) => {
+      current = Math.max(0, Math.min(slides.length - 1, index));
+      slides.forEach((slide, i) => {
+        slide.classList.toggle('active', i === current);
+        slide.setAttribute('aria-hidden', i === current ? 'false' : 'true');
+      });
+      const readable = String(current + 1).padStart(2, '0');
+      counter.textContent = `${readable} / ${String(slides.length).padStart(2, '0')}`;
+      progress.style.width = `${((current + 1) / slides.length) * 100}%`;
+      prev.disabled = current === 0;
+      next.disabled = current === slides.length - 1;
+      document.title = `${slides[current].dataset.title} · Memoise`;
+      history.replaceState(null, '', `#slide-${current + 1}`);
+    };
+    prev.addEventListener('click', () => show(current - 1));
+    next.addEventListener('click', () => show(current + 1));
+    document.getElementById('print').addEventListener('click', () => window.print());
+    const fullscreen = () => document.fullscreenElement ? document.exitFullscreen?.() : document.getElementById('deck').requestFullscreen?.();
+    document.getElementById('full').addEventListener('click', fullscreen);
+    document.addEventListener('keydown', (event) => {
+      if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); show(current + 1); }
+      else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(event.key)) { event.preventDefault(); show(current - 1); }
+      else if (event.key.toLowerCase() === 'f') fullscreen();
+      else if (event.key.toLowerCase() === 'p') window.print();
+      else if (event.key === 'Home') show(0);
+      else if (event.key === 'End') show(slides.length - 1);
+    });
+    const requested = Number(location.hash.match(/slide-(\d+)/)?.[1]);
+    if (requested > 0) show(requested - 1); else show(0);
+  })();
+</script>
+</body>
+</html>
