@@ -54,3 +54,8 @@ Keep the current long-press action on a whole description paragraph and use the 
 ## D-012 — Precise reminders when Android allows them
 
 Use Android exact alarms only when the user grants system access; otherwise retain WorkManager delivery. Keep notification permission separate from exact-alarm access.
+
+
+## D-013 — Optional Drive backups
+
+Use the user-selected Android document-provider folder as a backup destination. Keep daily backups off by default, allow manual backup from Settings, and schedule opted-in daily backups through WorkManager within the user's chosen local-time window.

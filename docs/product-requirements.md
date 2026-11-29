@@ -725,12 +725,16 @@ Implement:
 3. User-selected Google Drive destination through Android's Storage Access Framework.
 4. User-selected local file destination.
 5. Import and restore.
+6. Optional daily full database backups to a user-selected Google Drive folder, disabled until the user enables them.
+7. A manual **Back up to Drive now** action in Settings.
 
 Do not implement live Google Drive synchronization.
 
 Google Drive is simply a destination for backup files.
 
 Use Android's document/file picker so the user can choose Google Drive or another available document provider without requiring broad storage permissions or a custom Google Drive backend integration.
+
+For scheduled backups, let the user choose a daily time window. Use WorkManager so backups can be deferred until network and the selected Drive folder are available; show the latest completion or failure in Settings. Do not upload unless the user enables scheduled backups or starts a manual backup.
 
 ### Backup contents
 

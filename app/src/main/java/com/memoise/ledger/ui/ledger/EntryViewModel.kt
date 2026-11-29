@@ -9,6 +9,9 @@ import androidx.paging.cachedIn
 import com.memoise.ledger.data.repository.EntryRepository
 import com.memoise.ledger.data.preferences.ThemePreference
 import com.memoise.ledger.data.preferences.UserPreferencesRepository
+import com.memoise.ledger.data.preferences.DriveBackupSettings
+import com.memoise.ledger.data.backup.DriveBackupScheduler
+import com.memoise.ledger.data.backup.DriveBackupService
 import com.memoise.ledger.domain.model.DatePurpose
 import com.memoise.ledger.domain.model.EntryStatus
 import com.memoise.ledger.domain.model.LedgerEntry
@@ -38,6 +41,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,6 +95,13 @@ class EntryViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = DatePurpose.EVENT,
     )
+    val driveBackupSettings: StateFlow<DriveBackupSettings> = userPreferencesRepository.driveBackupSettings.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = DriveBackupSettings(),
+    )
+    private val mutableDriveBackupInProgress = MutableStateFlow(false)
+    val driveBackupInProgress: StateFlow<Boolean> = mutableDriveBackupInProgress
 
     fun setThemePreference(preference: ThemePreference) {
         viewModelScope.launch { userPreferencesRepository.setThemePreference(preference) }
@@ -110,6 +121,51 @@ class EntryViewModel @Inject constructor(
 
     fun setDefaultDatePurpose(purpose: DatePurpose) {
         viewModelScope.launch { userPreferencesRepository.setDefaultDatePurpose(purpose) }
+    }
+
+    fun setDriveBackupFolder(uri: Uri) {
+        viewModelScope.launch {
+            userPreferencesRepository.setDriveBackupFolder(uri.toString())
+            DriveBackupScheduler.configure(context, userPreferencesRepository.driveBackupSettings.first())
+        }
+    }
+
+    fun setDailyDriveBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setDailyDriveBackupEnabled(enabled)
+            DriveBackupScheduler.configure(context, userPreferencesRepository.driveBackupSettings.first())
+        }
+    }
+
+    fun setDriveBackupWindow(startMinute: Int, endMinute: Int) {
+        viewModelScope.launch {
+            userPreferencesRepository.setDriveBackupWindow(startMinute, endMinute)
+            DriveBackupScheduler.configure(context, userPreferencesRepository.driveBackupSettings.first())
+        }
+    }
+
+    fun backUpToDrive(onFinished: (Boolean, String?) -> Unit) {
+        val folderUri = driveBackupSettings.value.folderUri?.let(Uri::parse)
+        if (folderUri == null) {
+            onFinished(false, "Choose a Google Drive folder first.")
+            return
+        }
+        if (mutableDriveBackupInProgress.value) return
+        viewModelScope.launch {
+            mutableDriveBackupInProgress.value = true
+            try {
+                withContext(Dispatchers.IO) {
+                    DriveBackupService(context, userPreferencesRepository).createBackup(folderUri)
+                }
+                onFinished(true, null)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onFinished(false, error.message ?: "Could not save the backup.")
+            } finally {
+                mutableDriveBackupInProgress.value = false
+            }
+        }
     }
 
     fun searchEntries(

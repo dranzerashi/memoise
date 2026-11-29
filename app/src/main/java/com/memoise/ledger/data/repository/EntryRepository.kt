@@ -47,6 +47,7 @@ import com.memoise.ledger.domain.model.SearchDateFilter
 import com.memoise.ledger.domain.model.SearchRelationshipFilter
 import com.memoise.ledger.domain.model.LedgerRestorePreview
 import com.memoise.ledger.notifications.ReminderScheduler
+import com.memoise.ledger.data.backup.DatabaseSnapshotCreator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -179,29 +180,7 @@ class RoomEntryRepository @Inject constructor(
     }
 
     override suspend fun createDatabaseSnapshot(): File {
-        val db = database.openHelper.writableDatabase
-        val cursor = db.query("SELECT sqlite_version()")
-        val sqliteVersion = cursor.use { if (it.moveToFirst()) it.getString(0) else "0.0.0" }
-        val version = sqliteVersion.split('.')
-            .map { component -> component.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
-        val major = version.getOrElse(0) { 0 }
-        val minor = version.getOrElse(1) { 0 }
-        check(major > 3 || major == 3 && minor >= 27) {
-            "Complete database snapshots need a newer SQLite version. Use Export JSON instead."
-        }
-
-        val snapshot = File(context.cacheDir, "memoise-snapshot-${java.util.UUID.randomUUID()}.db")
-        val escapedPath = snapshot.absolutePath.replace("'", "''")
-        try {
-            db.execSQL("VACUUM INTO '$escapedPath'")
-            check(snapshot.isFile && snapshot.length() > 0L) {
-                "The database snapshot could not be created."
-            }
-            return snapshot
-        } catch (error: Exception) {
-            snapshot.delete()
-            throw error
-        }
+        return DatabaseSnapshotCreator.create(database, context.cacheDir)
     }
 
     override suspend fun exportJson(): String = database.withTransaction {

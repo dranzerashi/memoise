@@ -296,3 +296,7 @@ Search, structured description blocks, notes, reminders/notifications, recurrenc
 ## 2026-11-29 — Precise reminder scheduling
 
 - Added optional Android exact-alarm scheduling for reminders when system access is granted, with WorkManager fallback, settings access, and schedule restoration after reboot and time changes.
+
+## 2026-11-29 — Google Drive backup
+
+- Added a user-selected Drive folder, manual full backup, and opt-in daily backup window with latest backup status in Settings. Daily backup remains disabled by default.

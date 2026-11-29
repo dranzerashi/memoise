@@ -137,6 +137,7 @@ import com.memoise.ledger.domain.model.SearchDateFilter
 import com.memoise.ledger.domain.model.SearchRelationshipFilter
 import com.memoise.ledger.domain.model.LedgerRestorePreview
 import com.memoise.ledger.domain.model.CaptureReminderDraft
+import com.memoise.ledger.data.preferences.DriveBackupSettings
 import com.memoise.ledger.data.preferences.ThemePreference
 import com.memoise.ledger.BuildConfig
 import java.time.LocalDate
@@ -176,6 +177,8 @@ fun MemoiseApp(
     val entries by viewModel.entries.collectAsState()
     val defaultReminderMinute by viewModel.defaultReminderMinute.collectAsState()
     val defaultDatePurpose by viewModel.defaultDatePurpose.collectAsState()
+    val driveBackupSettings by viewModel.driveBackupSettings.collectAsState()
+    val driveBackupInProgress by viewModel.driveBackupInProgress.collectAsState()
     val navController = rememberNavController()
     val context = LocalContext.current
     var restorePreview by remember { mutableStateOf<LedgerRestorePreview?>(null) }
@@ -203,6 +206,22 @@ fun MemoiseApp(
                     if (success) "Database backup saved" else (error ?: "Could not create the database backup"),
                     Toast.LENGTH_LONG,
                 ).show()
+            }
+        }
+    }
+    val driveBackupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+                viewModel.setDriveBackupFolder(uri)
+                Toast.makeText(context, "Backup folder selected", Toast.LENGTH_SHORT).show()
+            } catch (_: SecurityException) {
+                Toast.makeText(context, "Memoise couldn't keep access to that folder", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -347,6 +366,16 @@ fun MemoiseApp(
                     onDefaultReminderMinuteSelected = viewModel::setDefaultReminderMinute,
                     defaultDatePurpose = defaultDatePurpose,
                     onDefaultDatePurposeSelected = viewModel::setDefaultDatePurpose,
+                    driveBackupSettings = driveBackupSettings,
+                    driveBackupInProgress = driveBackupInProgress,
+                    onChooseDriveBackupFolder = { driveBackupFolderLauncher.launch(null) },
+                    onDailyDriveBackupEnabledChange = viewModel::setDailyDriveBackupEnabled,
+                    onDriveBackupWindowChange = viewModel::setDriveBackupWindow,
+                    onBackUpToDrive = { onFinished ->
+                        viewModel.backUpToDrive { success, error ->
+                            onFinished(success, error)
+                        }
+                    },
                     onExportJson = {
                         exportDocumentLauncher.launch("memoise-export-${LocalDate.now()}.json")
                     },
@@ -1154,6 +1183,12 @@ private fun SettingsScreen(
     onDefaultReminderMinuteSelected: (Int) -> Unit,
     defaultDatePurpose: DatePurpose,
     onDefaultDatePurposeSelected: (DatePurpose) -> Unit,
+    driveBackupSettings: DriveBackupSettings,
+    driveBackupInProgress: Boolean,
+    onChooseDriveBackupFolder: () -> Unit,
+    onDailyDriveBackupEnabledChange: (Boolean) -> Unit,
+    onDriveBackupWindowChange: (Int, Int) -> Unit,
+    onBackUpToDrive: ((Boolean, String?) -> Unit) -> Unit,
     onExportJson: () -> Unit,
     onCreateDatabaseBackup: () -> Unit,
     onChooseRestoreFile: () -> Unit,
@@ -1337,10 +1372,140 @@ private fun SettingsScreen(
             SectionLabel("BACKUP AND RESTORE")
         }
         Text(
-            "Save a portable copy of your entries and their details. Choose a local folder or an available drive in the next step.",
+            "Choose a Google Drive folder for manual or optional daily full backups.",
             modifier = Modifier.padding(horizontal = 26.dp, vertical = 8.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OutlinedButton(
+            onClick = onChooseDriveBackupFolder,
+            modifier = Modifier.padding(start = 26.dp, top = 4.dp),
+        ) {
+            Text(if (driveBackupSettings.folderUri == null) "Choose Google Drive folder" else "Change backup folder")
+        }
+        if (driveBackupSettings.folderUri != null) {
+            Text(
+                "A Drive folder is selected.",
+                modifier = Modifier.padding(horizontal = 26.dp, vertical = 4.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = driveBackupSettings.dailyEnabled,
+                onCheckedChange = onDailyDriveBackupEnabledChange,
+                enabled = driveBackupSettings.folderUri != null,
+            )
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("Back up every day", color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "Leave this off unless you want automatic backups.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            "Preferred daily backup window",
+            modifier = Modifier.padding(start = 26.dp, top = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+            modifier = Modifier.padding(start = 26.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val backupStart = LocalTime.of(
+                driveBackupSettings.windowStartMinute / 60,
+                driveBackupSettings.windowStartMinute % 60,
+            )
+            val backupEnd = LocalTime.of(
+                driveBackupSettings.windowEndMinute / 60,
+                driveBackupSettings.windowEndMinute % 60,
+            )
+            OutlinedButton(
+                onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minute ->
+                            val newStart = hour * 60 + minute
+                            if (newStart != driveBackupSettings.windowEndMinute) {
+                                onDriveBackupWindowChange(newStart, driveBackupSettings.windowEndMinute)
+                            } else {
+                                Toast.makeText(context, "Choose two different times", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        backupStart.hour,
+                        backupStart.minute,
+                        false,
+                    ).show()
+                },
+            ) {
+                Text(backupStart.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())))
+            }
+            Text(" to ", Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(
+                onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minute ->
+                            val newEnd = hour * 60 + minute
+                            if (newEnd != driveBackupSettings.windowStartMinute) {
+                                onDriveBackupWindowChange(driveBackupSettings.windowStartMinute, newEnd)
+                            } else {
+                                Toast.makeText(context, "Choose two different times", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        backupEnd.hour,
+                        backupEnd.minute,
+                        false,
+                    ).show()
+                },
+            ) {
+                Text(backupEnd.format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())))
+            }
+        }
+        Text(
+            "Overnight windows work too. Backups need your Drive folder and a network connection; Android may run them later than this window.",
+            modifier = Modifier.padding(horizontal = 26.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = {
+                onBackUpToDrive { success, error ->
+                    Toast.makeText(
+                        context,
+                        if (success) "Backup saved to Drive" else (error ?: "Could not save the backup"),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+            modifier = Modifier.padding(start = 26.dp, top = 8.dp),
+            enabled = driveBackupSettings.folderUri != null && !driveBackupInProgress,
+        ) {
+            Text(if (driveBackupInProgress) "Saving backup…" else "Back up to Drive now")
+        }
+        when {
+            driveBackupSettings.lastBackupError != null -> Text(
+                "Last backup couldn't finish: ${driveBackupSettings.lastBackupError}",
+                modifier = Modifier.padding(horizontal = 26.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            driveBackupSettings.lastBackupAt != null -> Text(
+                "Last backup: ${formatDateTime(driveBackupSettings.lastBackupAt)}",
+                modifier = Modifier.padding(horizontal = 26.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         OutlinedButton(
             onClick = onExportJson,
             modifier = Modifier.padding(start = 26.dp, top = 8.dp),

@@ -671,10 +671,12 @@ Suggested sections:
 **Backup and restore**
 - Export JSON.
 - Create complete backup.
-- Save to Google Drive.
+- Choose a Google Drive folder.
+- Back up to Drive now.
+- Optional daily backups, off until enabled, with a chosen time window.
+- Last backup information and any recent failure.
 - Save to local storage.
 - Restore backup.
-- Last backup information.
 
 **Data**
 - Export.
