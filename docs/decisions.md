@@ -59,3 +59,8 @@ Use Android exact alarms only when the user grants system access; otherwise reta
 ## D-013 — Optional Drive backups
 
 Use the user-selected Android document-provider folder as a backup destination. Keep daily backups off by default, allow manual backup from Settings, and schedule opted-in daily backups through WorkManager within the user's chosen local-time window.
+
+
+## D-014 — Signed APK releases
+
+Publish signed APKs from `v*` tags with a Memoise-specific signing key stored in GitHub Actions secrets. Use the built-in `GITHUB_TOKEN` for release assets; do not reuse OSTTKey signing material.

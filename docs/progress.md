@@ -300,3 +300,7 @@ Search, structured description blocks, notes, reminders/notifications, recurrenc
 ## 2026-11-29 — Google Drive backup
 
 - Added a user-selected Drive folder, manual full backup, and opt-in daily backup window with latest backup status in Settings. Daily backup remains disabled by default.
+
+## 2026-11-29 — Signed APK release workflow
+
+- Added a tag-triggered GitHub Actions workflow for signed release APKs, signature verification, SHA-256 checksums, and GitHub Releases. Documented the required Memoise-specific Actions secrets and release steps.
