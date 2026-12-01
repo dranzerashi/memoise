@@ -1265,12 +1265,6 @@ private fun SettingsScreen(
                 )
             }
         }
-        TextButton(
-            onClick = onOpenHelp,
-            modifier = Modifier.padding(start = 26.dp, top = 4.dp),
-        ) {
-            Text("Help with dates, repeats, and reminders")
-        }
         Box(Modifier.padding(start = 26.dp, top = 20.dp)) {
             SectionLabel("NEW ENTRY DEFAULTS")
         }
@@ -1562,6 +1556,12 @@ private fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 26.dp, vertical = 8.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        TextButton(
+            onClick = onOpenHelp,
+            modifier = Modifier.padding(start = 26.dp, top = 8.dp, bottom = 12.dp),
+        ) {
+            Text("Help and usage guide")
+        }
         Spacer(Modifier.height(20.dp))
     }
     restorePreview?.let { preview ->
@@ -1592,32 +1592,48 @@ private fun HelpScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         LedgerHeader(
             title = "Help",
-            subtitle = "A few notes on how your ledger works.",
+            subtitle = "A short guide to using Memoise.",
             trailing = { TextButton(onClick = onBack) { Text("Back") } },
         )
         HelpTopic(
-            title = "Dates",
-            body = "Event keeps a date for something that happened or will happen. Due by marks an obligation that can become overdue. Maybe on is a flexible date you have in mind. Entries without a date stay in Unscheduled.",
+            title = "Find your entries",
+            body = "Timeline shows dated entries. Unscheduled holds entries without a date; Overdue gathers unfinished entries marked Due by. Search looks through titles, descriptions, notes, checklist steps, and linked entry titles.",
+        )
+        HelpTopic(
+            title = "Add an entry",
+            body = "Tap +, use the Quick Capture widget, or the Memoise launcher shortcut. A title is enough to save. Add a date, time, description, checklist, reminder, or repeat whenever you need them.",
+        )
+        HelpTopic(
+            title = "Dates and reminders",
+            body = "Choose Event, Due by, or Maybe on to describe a date. A scheduled time is when the entry is planned; a reminder is when Memoise notifies you. Reminders can be set for a chosen date or relative to the entry date. Notifications must be allowed in Android settings.",
+        )
+        HelpTopic(
+            title = "Descriptions and checklist steps",
+            body = "Long-press a description paragraph to edit, remove, or turn it into a preparation or follow-up. Check off steps as you go. Long-press a step or tap ••• for actions; choose Select multiple to make one entry from several steps.",
+        )
+        HelpTopic(
+            title = "Link related entries",
+            body = "From an entry, add a preparation, follow-up, or related entry. Linked entries keep their own details and can be opened from either side. Add notes for dated context, and check Activity for a record of changes.",
         )
         HelpTopic(
             title = "Repeating entries",
-            body = "Choose how often an entry repeats and, if you like, when it should end before you start. Memoise adds future repeats gradually. Each repeat can be changed on its own. Completing, cancelling, or skipping one does not stop the others.",
-        )
-        HelpTopic(
-            title = "Changing or ending repeats",
-            body = "Changing the end date or stopping repeats affects future additions. Repeats already in your ledger stay. If you remove the first entry on its own, the other repeats stay and continue from the earliest one left.",
+            body = "Set the frequency and optional end date before starting. Future repeats are added gradually. Completing, cancelling, or skipping one affects only that entry. Stopping repeats keeps entries already added. When removing the first entry, choose whether to keep or remove all repeats.",
         )
         HelpTopic(
             title = "Reminders on repeats",
-            body = "Reminders on the first entry carry forward to future repeats. Changing or removing a reminder there updates its inherited copies. If you change a reminder on one repeat, that reminder becomes its own and can be managed separately.",
+            body = "Reminders on the first entry carry forward to future repeats. Changing or removing one there updates its copies. Editing a reminder on an individual repeat lets you manage that reminder separately.",
         )
         HelpTopic(
-            title = "Removing all repeats",
-            body = "When removing the first entry, choose Remove all repeats to remove the whole set and the saved details on those entries. Choose Remove this entry only to keep the rest.",
+            title = "Search and filters",
+            body = "Search the whole ledger, then narrow results by date, status, date meaning, or whether entries are linked. Your five latest searches are saved on this device.",
         )
         HelpTopic(
             title = "Backups",
-            body = "Your ledger is stored on this device. Create a backup before moving it elsewhere. Restoring a backup replaces the ledger currently on this device.",
+            body = "Export JSON or create a full backup in Settings. You can choose a Google Drive folder and optionally enable daily backups; this is a backup destination, not live sync. Restoring replaces the ledger on this device.",
+        )
+        HelpTopic(
+            title = "Make Memoise yours",
+            body = "Settings lets you choose a light or dark theme, set defaults for new entries and reminders, manage notifications, and set up backups. Add the Quick Capture or Today widget from your home screen’s widget picker.",
         )
         Spacer(Modifier.height(20.dp))
     }

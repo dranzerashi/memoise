@@ -1,6 +1,6 @@
 # Memoise features
 
-This document records current product behavior. User-facing explanations will be added in the app’s Help section later.
+This document records current product behavior. The in-app Help guide summarizes the main workflows and less visible actions.
 
 ## Recurring entries
 
@@ -42,7 +42,7 @@ This document records current product behavior. User-facing explanations will be
 
 ## Help
 
-- Settings includes a short Help screen explaining date meanings, repeat setup and removal, reminder inheritance, and backups in plain language.
+- A **Help and usage guide** link appears at the bottom of Settings. It explains navigation, capture, date meanings, hidden long-press actions, relationships, repeats, reminders, search, widgets, and backups in plain language.
 
 ## Search
 

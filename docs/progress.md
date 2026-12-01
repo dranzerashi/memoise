@@ -308,3 +308,7 @@ Search, structured description blocks, notes, reminders/notifications, recurrenc
 ## 2026-12-02 — Today ledger widget
 
 - Added a resizable home-screen widget that shows today's dated entries, opens entries directly, and offers quick capture when the list is empty.
+
+## 2026-12-02 — In-app usage guide
+
+- Expanded Help into a concise guide to Memoise workflows and less visible actions, and moved its link to the bottom of Settings.
