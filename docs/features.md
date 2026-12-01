@@ -68,6 +68,12 @@ This document records current product behavior. User-facing explanations will be
 - Set the starting time for newly created reminders. This does not create reminders automatically and does not change existing reminders.
 - Choose the default for **What this date means** on new entries: **Event**, **Due by**, or **Maybe on**. Event is the initial default; changing it does not affect existing entries.
 
+## Home-screen widgets
+
+- The Quick Capture widget opens a new entry directly.
+- The Today widget lists entries scheduled for the current local day, in scheduled-time order. Tap an entry to open it; when there are none, tap the empty state to add one.
+- The Today widget refreshes after ledger changes and periodically so it advances to the new date.
+
 ## Quick capture
 
 - New-entry and related-entry capture can include an optional description paragraph. The entry, relationship, and paragraph are saved together; title remains the only required field.

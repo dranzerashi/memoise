@@ -29,6 +29,16 @@ interface EntryDao {
     )
     fun pageTimeline(): PagingSource<Int, EntryEntity>
 
+    @Query(
+        """SELECT * FROM ledger_entries
+            WHERE scheduledDate = :epochDay
+            ORDER BY CASE WHEN scheduledTime IS NULL THEN 1 ELSE 0 END,
+                     scheduledTime ASC,
+                     createdAt ASC,
+                     id ASC""",
+    )
+    suspend fun entriesOnDay(epochDay: Long): List<EntryEntity>
+
     @Query("SELECT COUNT(*) FROM ledger_entries WHERE scheduledDate < :epochDay")
     suspend fun countScheduledBefore(epochDay: Long): Int
 

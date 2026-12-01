@@ -705,9 +705,7 @@ Tapping it opens Quick Capture directly.
 
 Also implement an application launcher shortcut for Quick Capture.
 
-A larger widget showing upcoming entries can be considered as a future enhancement.
-
-The small widget should be implemented first.
+A separate **Today** widget shows entries scheduled for the current local day in time order. It resizes to show a useful number of entries, opens an entry when tapped, and offers quick capture when the day is empty. The widget refreshes after ledger edits and periodically as the date changes.
 
 ---
 

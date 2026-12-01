@@ -139,6 +139,8 @@ import com.memoise.ledger.domain.model.LedgerRestorePreview
 import com.memoise.ledger.domain.model.CaptureReminderDraft
 import com.memoise.ledger.data.preferences.DriveBackupSettings
 import com.memoise.ledger.data.preferences.ThemePreference
+import com.memoise.ledger.widget.TodayLedgerWidget
+import androidx.glance.appwidget.updateAll
 import com.memoise.ledger.BuildConfig
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -181,6 +183,9 @@ fun MemoiseApp(
     val driveBackupInProgress by viewModel.driveBackupInProgress.collectAsState()
     val navController = rememberNavController()
     val context = LocalContext.current
+    LaunchedEffect(entries) {
+        runCatching { TodayLedgerWidget().updateAll(context) }
+    }
     var restorePreview by remember { mutableStateOf<LedgerRestorePreview?>(null) }
     var restoringBackup by remember { mutableStateOf(false) }
     val exportDocumentLauncher = rememberLauncherForActivityResult(

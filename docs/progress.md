@@ -304,3 +304,7 @@ Search, structured description blocks, notes, reminders/notifications, recurrenc
 ## 2026-11-29 — Signed APK release workflow
 
 - Added a tag-triggered GitHub Actions workflow for signed release APKs, signature verification, SHA-256 checksums, and GitHub Releases. Documented the required Memoise-specific Actions secrets and release steps.
+
+## 2026-12-02 — Today ledger widget
+
+- Added a resizable home-screen widget that shows today's dated entries, opens entries directly, and offers quick capture when the list is empty.

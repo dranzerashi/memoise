@@ -259,6 +259,10 @@ Do not depend on editable text fields inside the widget.
 
 The capture screen should support saving an entry without a date.
 
+### Android Today ledger widget
+
+Provide a second home-screen widget that shows entries scheduled for the current local day, ordered by scheduled time and then creation order. Tapping an entry opens that entry in Memoise. If there are no entries today, show a clear empty state with a one-tap action to add an entry. Refresh the widget when entry data changes and as the local date rolls over.
+
 ---
 
 # 7. Entry detail screen
@@ -1066,6 +1070,7 @@ Deliverable: Complete local search.
 - Implement restore.
 - Integrate Android document picker and Google Drive destinations.
 - Implement Jetpack Glance quick-capture widget.
+- Implement Jetpack Glance Today ledger widget.
 - Implement launcher shortcut.
 
 Deliverable: Data portability and quick access.
